@@ -1,0 +1,88 @@
+// 매일 아침 GitHub Actions 에서 실행돼요.
+// Firestore 에서 정기 결제·여행·예약·내 일정을 읽고, 오늘/내일 일정을 모아 등록된 기기로 푸시를 보내요.
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+globalThis.window = globalThis;
+require('../shared/cal.js');
+const Cal = globalThis.Cal;
+
+const MAX = 6; // 구역당 최대 줄 수
+
+export function buildDigest(D, today) {
+  const tmrw = Cal.addDays(today, 1), in7 = Cal.addDays(today, 7);
+  const trip = id => (D.trips || []).find(t => t.id === id);
+  const lines = (date, isToday) => {
+    const L = [];
+    for (const { bill } of Cal.billDates(D.bills || [], date, date))
+      L.push(['', `💳 ${bill.name} ${Cal.money(bill.amount, bill.currency)}`]);
+    for (const t of D.trips || []) if (t.start === date) L.push(['', `✈️ ${t.name} 출발`]);
+    for (const b of D.books || []) {
+      if (!trip(b.tripId)) continue;
+      if (b.kind === 'stay') {
+        if (b.date === date) L.push([b.time || '', `🏨 ${b.title} 체크인${b.time ? ' ' + b.time : ''}`]);
+        if (b.endDate === date) L.push([b.endTime || '', `🏨 ${b.title} 체크아웃${b.endTime ? ' ' + b.endTime : ''}`]);
+      } else if (b.date === date) L.push([b.time || '', `🎫 ${b.time ? b.time + ' ' : ''}${b.title}`]);
+    }
+    if (isToday) for (const i of D.items || []) if (trip(i.tripId) && i.date === date) L.push([i.time || '', `📍 ${i.time ? i.time + ' ' : ''}${i.title}`]);
+    for (const o of D.own || []) if (o.date === date) L.push([o.time || '', `📌 ${o.time ? o.time + ' ' : ''}${o.title}`]);
+    return L.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(x => x[1]);
+  };
+  const clip = arr => arr.length > MAX ? [...arr.slice(0, MAX), `외 ${arr.length - MAX}건`] : arr;
+  const heads = [];
+  for (const t of D.trips || []) if (t.start === in7) heads.push(`✈️ ${t.name} 출발 7일 전이에요`);
+  const td = lines(today, true), tm = lines(tmrw, false);
+  if (!td.length && !tm.length && !heads.length) return null;
+  const parts = [...heads];
+  if (td.length) parts.push('오늘', ...clip(td));
+  if (tm.length) parts.push('내일', ...clip(tm));
+  const title = td.length || tm.length
+    ? `📅 오늘 ${td.length}건${tm.length ? ` · 내일 ${tm.length}건` : ''}`
+    : '📅 곧 여행이에요';
+  return { title, body: parts.join('\n'), url: 'calendar/' };
+}
+
+const todayIn = tz => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+async function main() {
+  const { initializeApp, cert } = await import('firebase-admin/app');
+  const { getFirestore } = await import('firebase-admin/firestore');
+  const { getMessaging } = await import('firebase-admin/messaging');
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT 비밀값이 비어 있어요.');
+  initializeApp({ credential: cert(JSON.parse(raw)) });
+  const db = getFirestore();
+  const all = async c => (await db.collection(c).get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  const [bills, trips, books, items, own, tokens] = await Promise.all(['bills', 'trips', 'tripBookings', 'tripItems', 'calEvents', 'pushTokens'].map(all));
+  const today = process.env.TODAY || todayIn(process.env.NOTIFY_TZ || 'Australia/Melbourne');
+  console.log(`기준 날짜 ${today} · 등록된 기기 ${tokens.length}대`);
+  let msg;
+  if (process.env.TEST === '1') msg = { title: '🔔 테스트 알림', body: '알림이 잘 도착했어요!', url: 'calendar/' };
+  else msg = buildDigest({ bills, trips, books, items, own }, today);
+  if (!msg) { console.log('보낼 일정이 없어요.'); return; }
+  console.log(`보낼 내용:\n${msg.title}\n${msg.body}`);
+  if (!tokens.length) { console.log('알림을 켠 기기가 없어요.'); return; }
+  if (process.env.DRY_RUN === '1') { console.log('(DRY_RUN: 실제로 보내지 않았어요)'); return; }
+  const list = tokens.map(t => t.token).filter(Boolean);
+  let ok = 0, dead = [];
+  for (let i = 0; i < list.length; i += 500) {
+    const chunk = list.slice(i, i + 500);
+    const res = await getMessaging().sendEachForMulticast({
+      tokens: chunk,
+      data: { title: msg.title, body: msg.body, url: msg.url, tag: 'daily' },
+      webpush: { headers: { Urgency: 'high', TTL: '43200' } },
+    });
+    res.responses.forEach((r, j) => {
+      if (r.success) ok++;
+      else {
+        console.log('실패:', r.error?.code);
+        if (/registration-token-not-registered|invalid-registration-token/.test(r.error?.code || '')) dead.push(chunk[j]);
+      }
+    });
+  }
+  for (const t of tokens.filter(t => dead.includes(t.token))) await db.doc('pushTokens/' + t.id).delete();
+  console.log(`전송 성공 ${ok}대${dead.length ? ` · 만료된 기기 ${dead.length}대 정리` : ''}`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch(e => { console.error(e); process.exit(1); });

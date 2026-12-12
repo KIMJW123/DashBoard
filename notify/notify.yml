@@ -1,0 +1,28 @@
+name: 일정 알림
+
+on:
+  schedule:
+    - cron: '0 21 * * *'   # 매일 08:00 멜버른(여름시간 UTC+11). 겨울에는 07:00이 돼요.
+  workflow_dispatch:
+    inputs:
+      test:
+        description: '테스트 알림만 보내기'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix notify --no-audit --no-fund
+      - run: node notify/notify.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TEST: ${{ inputs.test && '1' || '' }}

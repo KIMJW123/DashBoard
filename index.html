@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>우리 대시보드</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#f7f3ec"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="우리">
+<script>window.fbReady=new Promise(r=>{window.__fbResolve=r})</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="shared/base.css">
+<style>
+.hero{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:8px 0 22px}
+.hero h1{font-size:26px;margin:0;letter-spacing:-.02em}
+.hero p{margin:2px 0 0;color:var(--sub);font-size:14px}
+.hero .photo{width:76px;height:76px;font-size:12px}
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.app{display:block;text-decoration:none;color:inherit;transition:transform .12s,border-color .12s}
+.app:hover{transform:translateY(-2px);border-color:var(--acc)}
+.app .ic{font-size:30px;line-height:1;margin-bottom:10px}
+.app h3{margin:0 0 4px;font-size:17px}
+.app .d{color:var(--sub);font-size:13px;margin-bottom:12px}
+.app .live{font-size:14px;font-weight:600;min-height:21px}
+.app.soon{border-style:dashed;background:transparent;color:var(--sub);display:grid;place-items:center;min-height:150px;text-align:center}
+#status{margin:0 0 12px;font-size:13px;color:var(--warn)}#status:empty{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div><h1>우리 대시보드</h1><p id="hello">둘이 같이 쓰는 작은 앱 모음</p></div>
+    <button class="photo" id="photoBtn" aria-label="우리 사진 바꾸기"><span id="photoTxt">+ 사진</span></button><input type="file" id="photoFile" accept="image/*" hidden>
+  </div>
+  <div id="status"></div>
+  <div class="apps">
+    <a class="card app" href="budget/"><div class="ic">💰</div><h3>가계부</h3><div class="d">캡처로 거래를 모으고, 같이 분류하고, 반반 정산까지</div><div class="live" id="liveBudget"></div></a>
+    <a class="card app" href="travel/"><div class="ic">✈️</div><h3>여행 계획</h3><div class="d">일정, 예약, 지도, 경비, 준비물을 한 곳에</div><div class="live" id="liveTravel">불러오는 중…</div></a>
+    <a class="card app" href="calendar/"><div class="ic">📅</div><h3>캘린더</h3><div class="d">정기 결제일과 여행 일정이 자동으로 모여요</div><div class="live" id="liveCal"></div></a>
+    <div class="card app soon"><div><div class="ic">＋</div>다음 앱을 기다리는 자리</div></div>
+  </div>
+</div>
+<div id="toast"></div>
+<script type="module" src="shared/fb.js"></script>
+<script src="shared/cal.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const todayS=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const dayNum=s=>{const[y,m,d]=s.split('-').map(Number);return Math.round(Date.UTC(y,m-1,d)/864e5)};
+function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3500)}
+let db=null;
+async function photoShrink(file,max=360){
+  let bmp;try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{
+    bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)})}
+  const w=bmp.width||bmp.naturalWidth,h=bmp.height||bmp.naturalHeight,side=Math.min(w,h),out=Math.round(Math.min(max,side)),c=document.createElement('canvas');
+  c.width=c.height=out;c.getContext('2d').drawImage(bmp,(w-side)/2,(h-side)/2,side,side,0,0,out,out);
+  return c.toDataURL('image/jpeg',0.82);
+}
+function showPhoto(url){const b=$('photoBtn');if(url){b.style.backgroundImage=`url("${url}")`;$('photoTxt').textContent=''}else{b.style.backgroundImage='';$('photoTxt').textContent='+ 사진'}}
+$('photoBtn').onclick=()=>$('photoFile').click();
+$('photoFile').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||!db)return;
+  try{const url=await photoShrink(f);if(url.length>600000)throw 0;showPhoto(url);await db.doc('config/photo').set({url,at:Date.now()});toast('사진을 바꿨어요.')}catch{toast('사진을 저장하지 못했어요.')}
+};
+function renderTrip(trips){
+  const el=$('liveTravel'),t0=todayS(),n=dayNum(t0);
+  const list=trips.filter(t=>t.start&&t.end).sort((a,b)=>a.start<b.start?-1:1);
+  const now=list.find(t=>t.start<=t0&&t0<=t.end);
+  if(now){el.textContent=`${now.name} · 여행 ${n-dayNum(now.start)+1}일째`;return}
+  const next=list.find(t=>t.start>t0);
+  if(next){el.textContent=`${next.name} · D-${dayNum(next.start)-n}`;return}
+  el.textContent=trips.length?'다음 여행을 계획해 보세요':'첫 여행을 만들어 보세요';
+}
+function renderCal(bills){
+  const t0=todayS(),list=Cal.billDates(bills,t0,Cal.addDays(t0,45)),el=$('liveCal');
+  if(!list.length){el.textContent=bills.length?'':'정기 결제를 등록해 보세요';return}
+  const today=list.filter(x=>x.date===t0);
+  if(today.length){el.textContent=`오늘 결제 ${today.length}건 · ${today.map(x=>x.bill.name).slice(0,2).join(', ')}`;return}
+  const n=list[0],d=Cal.dayNum(n.date)-Cal.dayNum(t0);
+  el.textContent=`다음 결제 · ${n.bill.name} ${d===1?'내일':`D-${d}`}`;
+}
+(async()=>{
+  const FB=await window.fbReady;
+  if(!FB){$('status').textContent='Firebase 설정이 필요해요. firebase-config.js를 확인해 주세요.';$('liveTravel').textContent='';return}
+  db=FB.db;
+  db.doc('config/photo').onSnapshot(d=>showPhoto(d.exists&&d.data().url?d.data().url:''),()=>{});
+  db.collection('bills').onSnapshot(sn=>renderCal(sn.docs.map(d=>d.data())),()=>{});
+  db.collection('trips').onSnapshot(s=>renderTrip(s.docs.map(d=>({id:d.id,...d.data()}))),()=>{$('liveTravel').textContent=''});
+})();
+</script>
+</body>
+</html>

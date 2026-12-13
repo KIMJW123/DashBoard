@@ -53,6 +53,7 @@
   <div class="apps">
     <a class="card app" href="budget/"><div class="ic">💰</div><h3>가계부</h3><div class="d">캡처로 거래를 모으고, 같이 분류하고, 반반 정산까지</div><div class="live" id="liveBudget"></div></a>
     <a class="card app" href="travel/"><div class="ic">✈️</div><h3>여행 계획</h3><div class="d">일정, 예약, 지도, 경비, 준비물을 한 곳에</div><div class="live" id="liveTravel">불러오는 중…</div></a>
+    <a class="card app" href="recipes/"><div class="ic">🍽</div><h3>오늘 뭐 먹지?</h3><div class="d">우리 레시피북, 그리고 고민될 땐 룰렛!</div><div class="live" id="liveFood"></div></a>
     <div class="card app soon"><div><div class="ic">＋</div>다음 앱을 기다리는 자리</div></div>
   </div>
 </div>
@@ -104,6 +105,7 @@ function renderTrip(trips){
   const listen=(c,k,extra)=>db.collection(c).onSnapshot(sn=>{S[k]=sn.docs.map(d=>({id:d.id,...d.data()}));drawCal();extra&&extra(S[k])},()=>{});
   listen('bills','bills');listen('tripItems','items');listen('tripBookings','books');listen('calEvents','own');
   listen('trips','trips',renderTrip);
+  db.collection('recipes').onSnapshot(sn=>{const n=sn.size!=null?sn.size:sn.docs.length;$('liveFood').textContent=n?`레시피 ${n}개`:'첫 레시피를 적어 보세요'},()=>{});
 })();
 </script>
 </body>

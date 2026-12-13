@@ -260,7 +260,8 @@ input,select{border:1px solid var(--line);background:var(--bg);border-radius:8px
         <input id="bName" placeholder="이름 (예: 넷플릭스, 월세)" maxlength="40">
         <input id="bAmt" class="num" inputmode="decimal" placeholder="금액" style="text-align:right">
         <select id="bCur" aria-label="통화"></select>
-        <select id="bCycle" aria-label="주기"><option value="m">매월</option><option value="y">매년</option></select>
+        <select id="bCycle" aria-label="주기"><option value="m">매월</option><option value="w">매주</option><option value="y">매년</option></select>
+        <select id="bWd" aria-label="요일" hidden></select>
         <select id="bMonth" aria-label="월" hidden></select>
         <select id="bDay" aria-label="결제일"></select>
         <select id="bCat" aria-label="카테고리"></select>
@@ -1089,9 +1090,14 @@ S.bills=[];S.bEdit=null;
 function billsFor(y,m){const dim=new Date(y,m,0).getDate(),out=[],tx=monthTx(`${y}-${pad(m)}`);
   for(const b of S.bills){if(!b||!b.name||b.active===false)continue;
     if(b.cycle==='y'&&+b.month!==m)continue;
-    const day=Math.min(Math.max(1,+b.day||1),dim),n=norm(b.name);
-    const paid=!!n&&tx.some(t=>t.kind!=='income'&&(norm(t.merchant).includes(n)||(norm(t.merchant).length>2&&n.includes(norm(t.merchant)))));
-    out.push({b,day,paid})}
+    const n=norm(b.name),hit=t=>t.kind!=='income'&&(norm(t.merchant).includes(n)||(norm(t.merchant).length>2&&n.includes(norm(t.merchant))));
+    if(b.cycle==='w'){ // 매주: 그 요일마다 한 줄씩, 결제일 하루 전~이틀 뒤에 비슷한 거래가 있으면 결제됨
+      const wd=+b.wd||0;
+      for(let d=1;d<=dim;d++){if(new Date(y,m-1,d).getDay()!==wd)continue;
+        out.push({b,day:d,paid:!!n&&tx.some(t=>hit(t)&&+t.date.slice(8)>=d-1&&+t.date.slice(8)<=d+2)})}
+      continue}
+    const day=Math.min(Math.max(1,+b.day||1),dim);
+    out.push({b,day,paid:!!n&&tx.some(hit)})}
   return out.sort((a,b)=>a.day-b.day)}
 function renderBills(){
   const [y,m]=S.month.split('-').map(Number),list=billsFor(y,m),cur=S.config.currency;
@@ -1105,7 +1111,7 @@ function renderBills(){
       S.db?.doc('bills/'+b.id).delete().catch(e=>toast('삭제 실패: '+(e.code||e.message)))};
     const ds=`${y}-${pad(m)}-${pad(day)}`;
     return el('div',{class:'brow'+(paid?' paid':'')},el('span',{class:'dd',text:`${m}/${day}`+(ds===td?' 오늘':'')}),
-      el('div',{},el('div',{class:'bn',text:b.name}),el('div',{class:'bs',text:[b.cycle==='y'?'매년':'매월',b.category||'',payerName(b.payer),paid?'✓ 결제됨':ds<td?'결제일 지남':''].filter(Boolean).join(' · ')})),
+      el('div',{},el('div',{class:'bn',text:b.name}),el('div',{class:'bs',text:[b.cycle==='y'?'매년':b.cycle==='w'?'매주 '+'일월화수목금토'[+b.wd||0]+'요일':'매월',b.category||'',payerName(b.payer),paid?'✓ 결제됨':ds<td?'결제일 지남':''].filter(Boolean).join(' · ')})),
       el('span',{class:'ba num',text:fmt(+b.amount||0,b.currency||cur)}),
       el('div',{class:'bx'},el('button',{text:'수정',onclick:()=>editBill(b)}),del))}):[el('div',{class:'muted',style:'padding:8px 0',text:'이 달에 결제되는 항목이 없어요. 아래에서 등록하면 달력에도 표시돼요.'})]));
   renderBillForm();
@@ -1114,13 +1120,14 @@ function renderBillForm(){
   const cs=$('bCur'),list=[...new Set([S.config.currency,'AUD','KRW','USD'])];
   if(cs.options.length!==list.length){const k=cs.value;cs.replaceChildren(...list.map(c=>el('option',{value:c,text:c})));cs.value=k&&list.includes(k)?k:S.config.currency}
   if(!$('bDay').options.length)$('bDay').replaceChildren(...Array.from({length:31},(_,i)=>el('option',{value:String(i+1),text:`${i+1}일`})));
+  if(!$('bWd').options.length)$('bWd').replaceChildren(...[...'일월화수목금토'].map((c,i)=>el('option',{value:String(i),text:c+'요일'})));
   if(!$('bMonth').options.length)$('bMonth').replaceChildren(...Array.from({length:12},(_,i)=>el('option',{value:String(i+1),text:`${i+1}월`})));
   const cat=$('bCat'),ck=cat.value;cat.replaceChildren(el('option',{value:'',text:'카테고리 (선택)'}),...catsFor('expense').map(c=>el('option',{value:c.name,text:c.name})));cat.value=ck;
   const w=$('bWho'),wk=w.value;w.replaceChildren(...S.config.members.map((n,i)=>el('option',{value:String(i),text:n+' 결제'})),el('option',{value:'2',text:'공동 결제'}));w.value=wk||'0';
 }
-$('bCycle').onchange=()=>{$('bMonth').hidden=$('bCycle').value!=='y'};
+$('bCycle').onchange=()=>{const c=$('bCycle').value;$('bMonth').hidden=c!=='y';$('bWd').hidden=c!=='w';$('bDay').hidden=c==='w'};
 function editBill(b){S.bEdit=b.id;$('billFormBox').open=true;renderBillForm();$('bName').value=b.name;$('bAmt').value=String(b.amount||'');$('bCur').value=b.currency||S.config.currency;
-  $('bCycle').value=b.cycle==='y'?'y':'m';$('bCycle').onchange();$('bMonth').value=String(b.month||1);$('bDay').value=String(b.day||1);$('bCat').value=b.category||'';$('bWho').value=String(pIdx(b.payer));
+  $('bCycle').value=b.cycle==='y'||b.cycle==='w'?b.cycle:'m';$('bCycle').onchange();$('bWd').value=String(b.wd||0);$('bMonth').value=String(b.month||1);$('bDay').value=String(b.day||1);$('bCat').value=b.category||'';$('bWho').value=String(pIdx(b.payer));
   $('billFormSum').textContent='정기 결제 수정';$('bSave').textContent='저장';$('bCancel').hidden=false;$('billFormBox').scrollIntoView({behavior:'smooth',block:'center'})}
 function resetBill(){S.bEdit=null;$('bName').value='';$('bAmt').value='';$('bCycle').value='m';$('bCycle').onchange();$('bCat').value='';$('billFormSum').textContent='+ 정기 결제 등록';$('bSave').textContent='등록';$('bCancel').hidden=true}
 $('bCancel').onclick=resetBill;
@@ -1128,7 +1135,7 @@ $('bSave').onclick=async()=>{
   const name=$('bName').value.trim().slice(0,40),amount=parseFloat($('bAmt').value.replace(/,/g,''));
   if(!name||!(amount>0)){toast('이름과 금액을 확인해 주세요.');return}
   if(!S.db){toast('저장소에 연결되어 있지 않아요.');return}
-  const data={name,amount,currency:$('bCur').value,cycle:$('bCycle').value,month:+$('bMonth').value||1,day:+$('bDay').value||1,category:$('bCat').value,payer:+$('bWho').value,active:true};
+  const data={name,amount,currency:$('bCur').value,cycle:$('bCycle').value,month:+$('bMonth').value||1,day:+$('bDay').value||1,wd:+$('bWd').value||0,category:$('bCat').value,payer:+$('bWho').value,active:true};
   try{if(S.bEdit){await S.db.doc('bills/'+S.bEdit).update({...data,updatedAt:Date.now()});toast('수정했어요.')}else{await S.db.collection('bills').add({...data,createdAt:Date.now()});toast('등록했어요.')}resetBill()}
   catch(e){toast('저장 실패: '+(e.code||e.message))}
 };

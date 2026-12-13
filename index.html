@@ -8,6 +8,7 @@
 <script>window.fbReady=new Promise(r=>{window.__fbResolve=r})</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/calwidget.css">
 <style>
 .hero{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:8px 0 22px}
 .hero h1{font-size:26px;margin:0;letter-spacing:-.02em}
@@ -21,6 +22,15 @@
 .app .d{color:var(--sub);font-size:13px;margin-bottom:12px}
 .app .live{font-size:14px;font-weight:600;min-height:21px}
 .app.soon{border-style:dashed;background:transparent;color:var(--sub);display:grid;place-items:center;min-height:150px;text-align:center}
+.hcal{margin:0 0 22px}
+.hcal .top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.hcal .top h2{margin:0;font-size:16px}
+.hcal .nav{display:flex;align-items:center;gap:6px}.hcal .nav .mt{font-weight:700;min-width:104px;text-align:center}
+.hcal .more-link{font-size:13px;color:var(--sub);text-decoration:none}
+.hcal .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media (min-width:900px){.hcal .layout{grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);align-items:start}}
+.hcal .cell{min-height:84px}
+@media (max-width:620px){.hcal .cell{min-height:52px}}
 #status{margin:0 0 12px;font-size:13px;color:var(--warn)}#status:empty{display:none}
 </style>
 </head>
@@ -31,16 +41,25 @@
     <button class="photo" id="photoBtn" aria-label="우리 사진 바꾸기"><span id="photoTxt">+ 사진</span></button><input type="file" id="photoFile" accept="image/*" hidden>
   </div>
   <div id="status"></div>
+  <section class="hcal" aria-label="우리 캘린더">
+    <div class="layout">
+      <div class="card">
+        <div class="top"><div class="nav"><button id="prev" aria-label="이전 달">‹</button><span class="mt" id="mt"></span><button id="next" aria-label="다음 달">›</button><button id="tod">오늘</button></div><a class="more-link" href="calendar/">크게 보기 · 알림 설정 ›</a></div>
+        <div class="dowrow" id="dow"></div><div class="grid" id="grid"></div><div class="legend" id="legend"></div>
+      </div>
+      <div class="card det" id="det"></div>
+    </div>
+  </section>
   <div class="apps">
     <a class="card app" href="budget/"><div class="ic">💰</div><h3>가계부</h3><div class="d">캡처로 거래를 모으고, 같이 분류하고, 반반 정산까지</div><div class="live" id="liveBudget"></div></a>
     <a class="card app" href="travel/"><div class="ic">✈️</div><h3>여행 계획</h3><div class="d">일정, 예약, 지도, 경비, 준비물을 한 곳에</div><div class="live" id="liveTravel">불러오는 중…</div></a>
-    <a class="card app" href="calendar/"><div class="ic">📅</div><h3>캘린더</h3><div class="d">정기 결제일과 여행 일정이 자동으로 모여요</div><div class="live" id="liveCal"></div></a>
     <div class="card app soon"><div><div class="ic">＋</div>다음 앱을 기다리는 자리</div></div>
   </div>
 </div>
 <div id="toast"></div>
 <script type="module" src="shared/fb.js"></script>
 <script src="shared/cal.js"></script>
+<script src="shared/calwidget.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
@@ -48,6 +67,12 @@ const todayS=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth
 const dayNum=s=>{const[y,m,d]=s.split('-').map(Number);return Math.round(Date.UTC(y,m-1,d)/864e5)};
 function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3500)}
 let db=null;
+const S=CalW.newState(),UI={grid:$('grid'),dow:$('dow'),mt:$('mt')};
+function drawCal(){CalW.renderGrid(S,UI,drawCal);CalW.renderDet(S,$('det'),toast)}
+$('legend').replaceChildren(...Object.values(CalW.KINDS).map(v=>CalW.el('span',{},CalW.el('i',{style:`background:${v.c}`}),v.label)));
+$('prev').onclick=()=>{CalW.shiftMonth(S,-1);drawCal()};$('next').onclick=()=>{CalW.shiftMonth(S,1);drawCal()};
+$('tod').onclick=()=>{S.ym=Cal.todayS().slice(0,7);S.sel=Cal.todayS();drawCal()};
+drawCal();
 async function photoShrink(file,max=360){
   let bmp;try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{
     bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)})}
@@ -70,21 +95,15 @@ function renderTrip(trips){
   if(next){el.textContent=`${next.name} · D-${dayNum(next.start)-n}`;return}
   el.textContent=trips.length?'다음 여행을 계획해 보세요':'첫 여행을 만들어 보세요';
 }
-function renderCal(bills){
-  const t0=todayS(),list=Cal.billDates(bills,t0,Cal.addDays(t0,45)),el=$('liveCal');
-  if(!list.length){el.textContent=bills.length?'':'정기 결제를 등록해 보세요';return}
-  const today=list.filter(x=>x.date===t0);
-  if(today.length){el.textContent=`오늘 결제 ${today.length}건 · ${today.map(x=>x.bill.name).slice(0,2).join(', ')}`;return}
-  const n=list[0],d=Cal.dayNum(n.date)-Cal.dayNum(t0);
-  el.textContent=`다음 결제 · ${n.bill.name} ${d===1?'내일':`D-${d}`}`;
-}
 (async()=>{
   const FB=await window.fbReady;
   if(!FB){$('status').textContent='Firebase 설정이 필요해요. firebase-config.js를 확인해 주세요.';$('liveTravel').textContent='';return}
   db=FB.db;
   db.doc('config/photo').onSnapshot(d=>showPhoto(d.exists&&d.data().url?d.data().url:''),()=>{});
-  db.collection('bills').onSnapshot(sn=>renderCal(sn.docs.map(d=>d.data())),()=>{});
-  db.collection('trips').onSnapshot(s=>renderTrip(s.docs.map(d=>({id:d.id,...d.data()}))),()=>{$('liveTravel').textContent=''});
+  S.db=db;S.email=FB.user&&FB.user.email;
+  const listen=(c,k,extra)=>db.collection(c).onSnapshot(sn=>{S[k]=sn.docs.map(d=>({id:d.id,...d.data()}));drawCal();extra&&extra(S[k])},()=>{});
+  listen('bills','bills');listen('tripItems','items');listen('tripBookings','books');listen('calEvents','own');
+  listen('trips','trips',renderTrip);
 })();
 </script>
 </body>

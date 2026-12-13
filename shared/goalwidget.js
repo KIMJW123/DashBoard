@@ -89,7 +89,7 @@ function goalRow(S,it,rr,toast,nested){
   const head=el('div',{class:'gh'},
     el('div',{class:'gi',text:gIcon(g),'aria-hidden':'true'}),
     el('div',{class:'gt'},el('div',{class:'gname',text:g.title}),el('div',{class:'gsub'+(lim?(pr.over?' bad':''):pr.done?' ok':''),text:sub})),
-    el('div',{class:'gr'},streak>=2?el('span',{class:'streak',text:`🔥 ${streak}${UNIT[g.p]} 연속`}):null,ownerChip(S,g),
+    el('div',{class:'gr'},(pr.done&&!lim&&!pr.skipped)?el('span',{class:'donechip',text:'✓ 달성'}):null,streak>=2?el('span',{class:'streak',text:`🔥 ${streak}${UNIT[g.p]} 연속`}):null,ownerChip(S,g),
       el('button',{class:'ghost gedit',type:'button','aria-label':'목표 편집',text:'⋯',onclick:()=>{S.edit=g.id;S.numOpen=null;rr()}})));
   let body;
   if(pr.skipped){
@@ -134,7 +134,7 @@ function groupBlock(S,it,rr,toast){
       el('button',{class:'ghost gtog',type:'button','aria-expanded':String(open),'aria-label':open?'접기':'펼치기',text:open?'▾':'▸',onclick:()=>{S.closed[g.id]=open;rr()}}),
       el('div',{class:'gi',text:gIcon(g),'aria-hidden':'true'}),
       el('div',{class:'gt'},el('div',{class:'gname',text:g.title}),el('div',{class:'gsub'+(gp.total&&gp.done===gp.total?' ok':''),text:[perLabel(g,it.P),gp.kids.length?`하위 ${gp.kids.length}개`+(gp.total?` · ${gp.done}/${gp.total} 달성 · ${pc}%`:''):'하위 목표 없음'].join(' · ')})),
-      el('div',{class:'gr'},ownerChip(S,g),el('button',{class:'ghost gedit',type:'button','aria-label':'묶음 편집',text:'⋯',onclick:()=>{S.edit=g.id;rr()}}))),
+      el('div',{class:'gr'},(gp.total&&gp.done===gp.total)?el('span',{class:'donechip',text:'✓ 모두 달성'}):null,ownerChip(S,g),el('button',{class:'ghost gedit',type:'button','aria-label':'묶음 편집',text:'⋯',onclick:()=>{S.edit=g.id;rr()}}))),
     el('div',{class:'gbody'},el('div',{class:'gbar'},el('i',{style:`width:${pc}%;background:${gp.total&&gp.done===gp.total?'var(--inc)':COL[g.p]}`}))),
     open?el('div',{class:'kids'},kids,el('button',{class:'ghost more',type:'button',text:'+ 하위 목표 추가',onclick:()=>{S.edit='new';S.newParent=g.id;rr()}})):null);
 }
@@ -286,7 +286,8 @@ function renderGoals(S,box,toast){
       el('button',{class:'ghost',type:'button',text:`🗄 보관함${nArch?' '+nArch:''}`,onclick:()=>{S.view='arch';S.edit=null;rr()}}),
       el('button',{class:S.edit==='new'?'':'primary',type:'button',text:S.edit==='new'?'닫기':'+ 목표 추가',onclick:()=>{S.edit=S.edit==='new'?null:'new';S.newParent=null;S.numOpen=null;rr()}}))),
     el('div',{class:'rings'},['w','m','y','c'].map(p=>ring(S,p,rr))),nav];
-  sm.items.forEach(it=>kids.push(itemNode(S,it,rr,toast,false)));
+  const grpIds=new Set(sm.items.filter(i=>i.g.type==='group').map(i=>i.g.id)); // 묶음이 같은 탭에 있으면 하위 목표는 묶음 안에서만 보여요
+  sm.items.forEach(it=>{if(it.g.parent&&grpIds.has(it.g.parent))return;kids.push(itemNode(S,it,rr,toast,false))});
   if(!sm.items.length&&S.edit!=='new')kids.push(el('div',{class:'empty',text:`${relName(S.p,S.off)} 목표가 아직 없어요. “+ 목표 추가”로 시작해 보세요.`}));
   if(S.edit==='new')kids.push(goalForm(S,null,rr,toast,null));
   if(S.edit&&S.edit!=='new'){ // 수정 중인 목표를 이 화면에서 못 찾으면 폼을 닫아요 (하위 목표는 묶음 안에서도 찾아요)

@@ -71,3 +71,7 @@ button.more{display:block;width:100%;font-size:13px;margin-top:4px}
 .wd.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .cpre{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.cpre button{padding:3px 10px;font-size:13px}
 .addf select,.addf textarea{width:100%}
+
+.grow.done{background:color-mix(in srgb,var(--inc) 9%,transparent);border-radius:10px;padding-left:8px;padding-right:8px}
+.donechip{font-size:11px;color:#fff;background:var(--inc);border-radius:999px;padding:1px 9px;font-weight:600;white-space:nowrap}
+.grow.done .gname{color:var(--inc)}

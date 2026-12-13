@@ -127,7 +127,7 @@ render();
   if(!FB){$('det').replaceChildren(el('div',{class:'empty',text:'Firebase 설정이 필요해요. firebase-config.js를 확인해 주세요.'}));return}
   const db=S.db=FB.db;S.email=FB.user&&FB.user.email;
   const listen=(c,k)=>db.collection(c).onSnapshot(s=>{S[k]=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  listen('bills','bills');listen('trips','trips');listen('tripItems','items');listen('tripBookings','books');listen('calEvents','own');
+  listen('bills','bills');listen('trips','trips');listen('tripItems','items');listen('tripBookings','books');listen('calEvents','own');listen('todos','todos');
 })();
 </script>
 </body>

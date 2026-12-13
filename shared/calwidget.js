@@ -4,10 +4,10 @@
 const {pad,ymd,todayS,dayNum,addDays,dow,DOW,billDates,ownDates,tr,money}=Cal;
 const REP={w:'매주',m:'매월',y:'매년'};
 function el(t,a={},...k){const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(v==null||v===false)continue;if(x==='class')e.className=v;else if(x==='text')e.textContent=v;else if(x.startsWith('on'))e[x]=v;else e.setAttribute(x,v===true?'':v)}for(const c of k.flat())if(c!=null&&c!==false)e.append(c);return e}
-const KINDS={bill:{ic:'💳',label:'정기 결제',c:'var(--acc)'},trip:{ic:'✈️',label:'여행',c:'var(--s1)'},book:{ic:'🎫',label:'예약',c:'var(--s2)'},item:{ic:'📍',label:'여행 일정',c:'var(--s3)'},own:{ic:'📌',label:'내 일정',c:'var(--sub)'}};
+const KINDS={bill:{ic:'💳',label:'정기 결제',c:'var(--acc)'},trip:{ic:'✈️',label:'여행',c:'var(--s1)'},book:{ic:'🎫',label:'예약',c:'var(--s2)'},item:{ic:'📍',label:'여행 일정',c:'var(--s3)'},own:{ic:'📌',label:'내 일정',c:'var(--sub)'},todo:{ic:'☑️',label:'할 일',c:'var(--s4)'}};
 const BK={flight:'항공',stay:'숙소',transport:'교통',ticket:'티켓',food:'식당',other:'예약'};
 const mdLabel=s=>{const[,m,d]=s.split('-').map(Number);return `${m}/${d}(${DOW[dow(s)]})`};
-const newState=()=>({ym:todayS().slice(0,7),sel:todayS(),filters:{bill:1,trip:1,book:1,item:1,own:1},bills:[],trips:[],items:[],books:[],own:[],db:null,email:''});
+const newState=()=>({ym:todayS().slice(0,7),sel:todayS(),filters:{bill:1,trip:1,book:1,item:1,own:1,todo:1},bills:[],trips:[],items:[],books:[],own:[],todos:[],db:null,email:''});
 const tripById=(S,id)=>S.trips.find(t=>t.id===id);
 
 function eventsBetween(S,from,to){
@@ -34,7 +34,8 @@ function eventsBetween(S,from,to){
     const bd=o.kind==='bday';
     push({kind:'own',date,time:o.time||'',endTime:o.endTime||'',title:bd&&!/생일$/.test(o.title)?o.title+' 생일':o.title,icon:bd?'🎂':'',sub:[bd?'':REP[o.repeat]||'',o.note||''].filter(Boolean).join(' · '),own:o});
   }
-  const ord={bill:0,trip:1,book:2,item:3,own:4};
+  for(const t of S.todos||[]){if(t&&t.title&&t.date&&t.date>=from&&t.date<=to)push({kind:'todo',date:t.date,time:t.time||'',title:t.title,sub:'',todo:t,done:!!t.done})}
+  const ord={bill:0,trip:1,book:2,item:3,own:4,todo:5};
   return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.time||'')<(b.time||'')?-1:(a.time||'')>(b.time||'')?1:ord[a.kind]-ord[b.kind]);
 }
 const tripsOn=(S,date)=>S.filters.trip?S.trips.filter(t=>t.start&&t.end&&t.start<=date&&date<=t.end):[];
@@ -53,14 +54,14 @@ function renderGrid(S,ui,rerender){
     const bands=tripsOn(S,date).map(t=>{const st=t.start===date,en=t.end===date;return el('div',{class:'band'+(st?' st':'')+(en?' en':''),text:(st||w===0)?'✈ '+t.name:' ',title:t.name})});
     cells.push(el('button',{class:['cell',inM?'':'out',date===t0?'today':'',date===S.sel?'sel':'',w===0?'sun':'',w===6?'sat':''].filter(Boolean).join(' '),'aria-label':`${mdLabel(date)} 일정 ${list.length}개`,onclick:()=>{S.sel=date;if(!inM)S.ym=date.slice(0,7);rerender()}},
       el('span',{class:'dn',text:String(d)}),bands,
-      list.slice(0,3).map(e=>el('div',{class:'chip',style:`--c:${KINDS[e.kind].c}`,text:(e.icon?e.icon+' ':'')+(e.time?e.time+' ':'')+e.title})),
+      list.slice(0,3).map(e=>el('div',{class:'chip'+(e.done?' done':''),style:`--c:${KINDS[e.kind].c}`,text:(e.kind==='todo'?(e.done?'✓ ':'☐ '):e.icon?e.icon+' ':'')+(e.time?e.time+' ':'')+e.title})),
       list.length>3?el('div',{class:'more',text:`+${list.length-3}`}):null,
       el('div',{class:'dots'},list.slice(0,6).map(e=>el('i',{style:`--c:${KINDS[e.kind].c}`})))));
   }
   ui.grid.replaceChildren(...cells);
 }
 function evRow(e){
-  return el(e.href?'a':'div',{class:'erow',href:e.href},el('div',{class:'ic',text:e.icon||KINDS[e.kind].ic}),
+  return el(e.href?'a':'div',{class:'erow'+(e.done?' done':''),href:e.href},el('div',{class:'ic',text:e.kind==='todo'?(e.done?'✅':'⬜'):e.icon||KINDS[e.kind].ic}),
     el('div',{class:'bd'},el('div',{},(e.time?el('span',{class:'tm',text:tr(e.time,e.endTime)+' '}):null),e.title),e.sub?el('div',{class:'tm',text:e.sub}):null));
 }
 function renderDet(S,box,toast){
@@ -70,6 +71,12 @@ function renderDet(S,box,toast){
     kids.push(el('div',{class:'tripline'},'✈️ ',el('a',{href:`${base}travel/#t/${t.id}/plan`,text:t.name}),` · ${n}/${total}일째`))}
   if(!evs.length)kids.push(el('div',{class:'empty',text:'이 날은 일정이 없어요.'}));
   for(const e of evs){
+    if(e.todo){const t=e.todo;
+      kids.push(el('div',{class:'erow'+(t.done?' done':'')},el('button',{class:'tck'+(t.done?' on':''),type:'button','aria-pressed':String(!!t.done),'aria-label':t.done?`${t.title} 완료 취소`:`${t.title} 완료로 표시`,text:t.done?'✓':'',
+        onclick:()=>S.db.doc('todos/'+t.id).update({done:!t.done,doneAt:t.done?0:Date.now(),doneBy:t.done?'':S.email}).catch(x=>toast('저장 실패: '+(x.code||x.message)))}),
+        el('div',{class:'bd'},el('div',{},(e.time?el('span',{class:'tm',text:e.time+' '}):null),t.title),el('div',{class:'tm',text:'할 일'})),
+        el('button',{class:'ghost ybtn',text:'삭제',onclick:ev=>{const b=ev.currentTarget;if(b.dataset.y!=='1'){b.dataset.y='1';b.textContent='정말?';b.classList.add('danger');setTimeout(()=>{b.dataset.y='';b.textContent='삭제';b.classList.remove('danger')},3000);return}
+          S.db.doc('todos/'+t.id).delete().catch(x=>toast('삭제 실패: '+(x.code||x.message)))}})));continue}
     const row=evRow(e);
     if(e.own)row.append(el('button',{class:'ghost ybtn',text:'삭제',onclick:ev=>{const b=ev.currentTarget;if(b.dataset.y!=='1'){b.dataset.y='1';b.textContent='정말?';b.classList.add('danger');setTimeout(()=>{b.dataset.y='';b.textContent='삭제';b.classList.remove('danger')},3000);return}
       S.db.doc('calEvents/'+e.own.id).delete().catch(x=>toast('삭제 실패: '+(x.code||x.message)))}}));

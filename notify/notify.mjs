@@ -1,12 +1,13 @@
 // 매일 아침 GitHub Actions 에서 실행돼요.
-// Firestore 에서 정기 결제·여행·예약·내 일정을 읽고, 오늘/내일 일정을 모아 등록된 기기로 푸시를 보내요.
+// Firestore 에서 정기 결제·여행·예약·내 일정·할 일·목표를 읽고, 오늘/내일 일정을 모아 등록된 기기로 푸시를 보내요.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 globalThis.window = globalThis;
 require('../shared/cal.js');
-const Cal = globalThis.Cal;
+require('../shared/goals.js');
+const Cal = globalThis.Cal, Goals = globalThis.Goals;
 
 const MAX = 6; // 구역당 최대 줄 수
 
@@ -30,20 +31,30 @@ export function buildDigest(D, today) {
       const bd = o.kind === 'bday', name = bd && !/생일$/.test(o.title) ? o.title + ' 생일' : o.title;
       L.push([o.time || '', `${bd ? '🎂' : '📌'} ${o.time ? Cal.tr(o.time, o.endTime) + ' ' : ''}${name}`]);
     }
+    for (const t of D.todos || []) if (!t.done && t.title && t.date === date) L.push([t.time || '', `☑️ ${t.time ? t.time + ' ' : ''}${t.title}`]);
     return L.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(x => x[1]);
   };
   const clip = arr => arr.length > MAX ? [...arr.slice(0, MAX), `외 ${arr.length - MAX}건`] : arr;
   const heads = [];
   for (const t of D.trips || []) if (t.start === in7) heads.push(`✈️ ${t.name} 출발 7일 전이에요`);
+  const od = (D.todos || []).filter(t => !t.done && t.title && t.date && t.date < today).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const overdue = od.length ? [`⏰ 지난 할 일 ${od.length}건`, ...od.slice(0, 3).map(t => `· ${t.title}`), ...(od.length > 3 ? [`· 외 ${od.length - 3}건`] : [])] : [];
+  const goalParts = [];
+  for (const { p, left, rest } of Goals.remaining(D.goals || [], D.goalLogs || [], today)) {
+    goalParts.push(`🎯 ${Goals.PNOW[p]} 목표 ${left === 0 ? '오늘 마감' : `마감 D-${left}`} · ${rest.length}개 남음`);
+    for (const { g, pr } of rest.slice(0, 3)) goalParts.push(`· ${g.title} (${Goals.fmt(pr.val)}/${Goals.fmt(pr.target)}${g.type === 'num' ? g.unit || '' : '번'})`);
+    if (rest.length > 3) goalParts.push(`· 외 ${rest.length - 3}개`);
+  }
   const td = lines(today, true), tm = lines(tmrw, false);
-  if (!td.length && !tm.length && !heads.length) return null;
-  const parts = [...heads];
+  if (!td.length && !tm.length && !heads.length && !overdue.length && !goalParts.length) return null;
+  const parts = [...heads, ...overdue];
   if (td.length) parts.push('오늘', ...clip(td));
   if (tm.length) parts.push('내일', ...clip(tm));
+  parts.push(...goalParts);
   const title = td.length || tm.length
-    ? `📅 오늘 ${td.length}건${tm.length ? ` · 내일 ${tm.length}건` : ''}`
-    : '📅 곧 여행이에요';
-  return { title, body: parts.join('\n'), url: 'calendar/' };
+    ? '📅 ' + [td.length ? `오늘 ${td.length}건` : '', tm.length ? `내일 ${tm.length}건` : ''].filter(Boolean).join(' · ')
+    : heads.length ? '📅 곧 여행이에요' : overdue.length ? '⏰ 지난 할 일이 있어요' : '🎯 목표 마감이 다가와요';
+  return { title, body: parts.join('\n'), url: td.length || tm.length || heads.length ? 'calendar/' : './' };
 }
 
 const todayIn = tz => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -57,12 +68,12 @@ async function main() {
   initializeApp({ credential: cert(JSON.parse(raw)) });
   const db = getFirestore();
   const all = async c => (await db.collection(c).get()).docs.map(d => ({ id: d.id, ...d.data() }));
-  const [bills, trips, books, items, own, tokens] = await Promise.all(['bills', 'trips', 'tripBookings', 'tripItems', 'calEvents', 'pushTokens'].map(all));
+  const [bills, trips, books, items, own, todos, goals, goalLogs, tokens] = await Promise.all(['bills', 'trips', 'tripBookings', 'tripItems', 'calEvents', 'todos', 'goals', 'goalLogs', 'pushTokens'].map(all));
   const today = process.env.TODAY || todayIn(process.env.NOTIFY_TZ || 'Australia/Melbourne');
   console.log(`기준 날짜 ${today} · 등록된 기기 ${tokens.length}대`);
   let msg;
   if (process.env.TEST === '1') msg = { title: '🔔 테스트 알림', body: '알림이 잘 도착했어요!', url: 'calendar/' };
-  else msg = buildDigest({ bills, trips, books, items, own }, today);
+  else msg = buildDigest({ bills, trips, books, items, own, todos, goals, goalLogs }, today);
   if (!msg) { console.log('보낼 일정이 없어요.'); return; }
   console.log(`보낼 내용:\n${msg.title}\n${msg.body}`);
   if (!tokens.length) { console.log('알림을 켠 기기가 없어요.'); return; }

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="shared/base.css">
 <link rel="stylesheet" href="shared/calwidget.css">
+<link rel="stylesheet" href="shared/goalwidget.css">
 <style>
 .hero{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:8px 0 22px}
 .hero h1{font-size:26px;margin:0;letter-spacing:-.02em}
@@ -41,6 +42,10 @@
     <button class="photo" id="photoBtn" aria-label="우리 사진 바꾸기"><span id="photoTxt">+ 사진</span></button><input type="file" id="photoFile" accept="image/*" hidden>
   </div>
   <div id="status"></div>
+  <section class="goalsec" aria-label="목표와 할 일">
+    <div class="card" id="goalbox"></div>
+    <div class="card" id="todobox"></div>
+  </section>
   <section class="hcal" aria-label="우리 캘린더">
     <div class="layout">
       <div class="card">
@@ -61,6 +66,8 @@
 <script type="module" src="shared/fb.js"></script>
 <script src="shared/cal.js"></script>
 <script src="shared/calwidget.js"></script>
+<script src="shared/goals.js"></script>
+<script src="shared/goalwidget.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
@@ -74,6 +81,10 @@ $('legend').replaceChildren(...Object.values(CalW.KINDS).map(v=>CalW.el('span',{
 $('prev').onclick=()=>{CalW.shiftMonth(S,-1);drawCal()};$('next').onclick=()=>{CalW.shiftMonth(S,1);drawCal()};
 $('tod').onclick=()=>{S.ym=Cal.todayS().slice(0,7);S.sel=Cal.todayS();drawCal()};
 drawCal();
+const G=GoalW.newState();
+const drawGoals=()=>GoalW.refresh(G,$('goalbox'),()=>GoalW.renderGoals(G,$('goalbox'),toast));
+const drawTodos=()=>{S.todos=G.todos;drawCal();GoalW.refresh(G,$('todobox'),()=>GoalW.renderTodos(G,$('todobox'),toast))};
+drawGoals();GoalW.renderTodos(G,$('todobox'),toast);
 async function photoShrink(file,max=360){
   let bmp;try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{
     bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)})}
@@ -101,10 +112,13 @@ function renderTrip(trips){
   if(!FB){$('status').textContent='Firebase 설정이 필요해요. firebase-config.js를 확인해 주세요.';$('liveTravel').textContent='';return}
   db=FB.db;
   db.doc('config/photo').onSnapshot(d=>showPhoto(d.exists&&d.data().url?d.data().url:''),()=>{});
-  S.db=db;S.email=FB.user&&FB.user.email;
+  S.db=db;S.email=FB.user&&FB.user.email;G.db=db;G.email=S.email;
   const listen=(c,k,extra)=>db.collection(c).onSnapshot(sn=>{S[k]=sn.docs.map(d=>({id:d.id,...d.data()}));drawCal();extra&&extra(S[k])},()=>{});
   listen('bills','bills');listen('tripItems','items');listen('tripBookings','books');listen('calEvents','own');
   listen('trips','trips',renderTrip);
+  const gl=(c,k,f)=>db.collection(c).onSnapshot(sn=>{G[k]=sn.docs.map(d=>({id:d.id,...d.data()}));f()},()=>{});
+  gl('goals','goals',drawGoals);gl('goalLogs','logs',drawGoals);gl('todos','todos',drawTodos);
+  db.doc('config/main').onSnapshot(d=>{const m=d.exists&&d.data().members;if(Array.isArray(m)&&m.length>=2){G.members=m.slice(0,2).map(x=>String(x||'').slice(0,10)||'?');drawGoals()}},()=>{});
   db.collection('recipes').onSnapshot(sn=>{const n=sn.size!=null?sn.size:sn.docs.length;$('liveFood').textContent=n?`레시피 ${n}개`:'첫 레시피를 적어 보세요'},()=>{});
 })();
 </script>

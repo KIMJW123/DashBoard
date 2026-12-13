@@ -8,7 +8,7 @@ const COL={w:'var(--acc)',m:'var(--s3)',y:'var(--s4)'};
 const REP={w:'매주',m:'매월',y:'매년'};
 const md=s=>{const[,m,d]=s.split('-').map(Number);return `${m}/${d}`};
 const mdw=s=>`${md(s)}(${DOW[dow(s)]})`;
-const newState=()=>({db:null,email:'',goals:[],logs:[],todos:[],members:['진우','유정'],p:'w',edit:null,numOpen:null,showDone:false,more:false,draft:{title:'',date:'',time:''},dateInit:false});
+const newState=()=>({db:null,email:'',goals:[],logs:[],todos:[],members:['진우','유정'],p:'w',edit:null,numOpen:null,showDone:false,more:false,draft:{title:'',date:'',time:'',owner:'both'},dateInit:false});
 const fail=(toast,x)=>toast&&toast('저장 실패: '+(x&&(x.code||x.message)||x));
 const fld=(label,node,full)=>el('label',{class:full?'full':''},el('span',{text:label}),node);
 /* 두 번 눌러야 지워지는 버튼 */
@@ -123,20 +123,23 @@ function renderTodos(S,box,toast){
   const open=S.todos.filter(t=>!t.done).sort(todoSort),done=S.todos.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   const title=el('input',{placeholder:'할 일을 적어 보세요 (예: 치과 예약 전화)',maxlength:'80',value:D.title,'aria-label':'할 일',oninput:e=>{D.title=e.target.value}}),
     date=el('input',{type:'date',value:D.date,'aria-label':'날짜',onchange:e=>{D.date=e.target.value}}),
-    time=el('input',{type:'time',value:D.time,'aria-label':'시간',onchange:e=>{D.time=e.target.value}});
+    time=el('input',{type:'time',value:D.time,'aria-label':'시간',onchange:e=>{D.time=e.target.value}}),
+    who=el('select',{'aria-label':'누가 할 일?',onchange:e=>{D.owner=e.target.value}},el('option',{value:'both',text:'함께'}),...S.members.slice(0,2).map((n,i)=>el('option',{value:String(i),text:n})));
+  who.value=D.owner;
   const form=el('form',{class:'tform',onsubmit:async ev=>{ev.preventDefault();
     const name=title.value.trim().slice(0,80);if(!name)return;if(!S.db){toast('저장소에 연결되어 있지 않아요.');return}
     if(time.value&&!date.value){toast('시간을 넣으려면 날짜도 필요해요.');return}
-    try{await S.db.collection('todos').add({title:name,date:date.value||'',time:time.value||'',done:false,doneAt:0,doneBy:'',by:S.email,createdAt:Date.now()});
+    try{await S.db.collection('todos').add({title:name,date:date.value||'',time:time.value||'',done:false,doneAt:0,doneBy:'',owner:who.value,by:S.email,createdAt:Date.now()});
       D.title='';D.time='';D.date=t0;rr();setTimeout(()=>{const i=box.querySelector('.tform input');i&&i.focus()},0)}catch(x){fail(toast,x)}}},
     el('div',{class:'trow1'},title,el('button',{class:'primary',type:'submit',text:'추가'})),
-    el('div',{class:'trow2'},date,time,el('span',{class:'muted',text:'날짜를 비우면 캘린더엔 안 나와요'})));
+    el('div',{class:'trow2'},who,date,time,el('span',{class:'muted',text:'날짜를 비우면 캘린더엔 안 나와요'})));
   const row=t=>{
     const over=!t.done&&t.date&&t.date<t0,meta=[t.date?(over?'지남 · ':'')+dLabel(t.date):'날짜 없음',t.time||''].filter(Boolean).join(' ');
     return el('div',{class:'trow'+(t.done?' done':'')},
       el('button',{class:'tck'+(t.done?' on':''),type:'button','aria-pressed':String(!!t.done),'aria-label':t.done?`${t.title} 완료 취소`:`${t.title} 완료로 표시`,text:t.done?'✓':'',
         onclick:()=>S.db.doc('todos/'+t.id).update({done:!t.done,doneAt:t.done?0:Date.now(),doneBy:t.done?'':S.email}).catch(x=>fail(toast,x))}),
       el('div',{class:'tbd'},el('div',{class:'tt',text:t.title}),el('div',{class:'tm'+(over?' over':''),text:meta})),
+      ownerChip(S,t),
       sure('삭제',()=>S.db.doc('todos/'+t.id).delete().catch(x=>fail(toast,x))));
   };
   const LIM=8,shown=S.more?open:open.slice(0,LIM);

@@ -83,7 +83,7 @@ $('tod').onclick=()=>{S.ym=Cal.todayS().slice(0,7);S.sel=Cal.todayS();drawCal()}
 drawCal();
 const G=GoalW.newState();
 const drawGoals=()=>GoalW.refresh(G,$('goalbox'),()=>GoalW.renderGoals(G,$('goalbox'),toast));
-const drawTodos=()=>{S.todos=G.todos;drawCal();GoalW.refresh(G,$('todobox'),()=>GoalW.renderTodos(G,$('todobox'),toast))};
+const drawTodos=()=>{S.todos=G.todos;S.members=G.members;drawCal();GoalW.refresh(G,$('todobox'),()=>GoalW.renderTodos(G,$('todobox'),toast))};
 drawGoals();GoalW.renderTodos(G,$('todobox'),toast);
 async function photoShrink(file,max=360){
   let bmp;try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{
@@ -118,7 +118,7 @@ function renderTrip(trips){
   listen('trips','trips',renderTrip);
   const gl=(c,k,f)=>db.collection(c).onSnapshot(sn=>{G[k]=sn.docs.map(d=>({id:d.id,...d.data()}));f()},()=>{});
   gl('goals','goals',drawGoals);gl('goalLogs','logs',drawGoals);gl('todos','todos',drawTodos);
-  db.doc('config/main').onSnapshot(d=>{const m=d.exists&&d.data().members;if(Array.isArray(m)&&m.length>=2){G.members=m.slice(0,2).map(x=>String(x||'').slice(0,10)||'?');drawGoals()}},()=>{});
+  db.doc('config/main').onSnapshot(d=>{const m=d.exists&&d.data().members;if(Array.isArray(m)&&m.length>=2){G.members=m.slice(0,2).map(x=>String(x||'').slice(0,10)||'?');S.members=G.members;drawGoals();drawTodos()}},()=>{});
   db.collection('recipes').onSnapshot(sn=>{const n=sn.size!=null?sn.size:sn.docs.length;$('liveFood').textContent=n?`레시피 ${n}개`:'첫 레시피를 적어 보세요'},()=>{});
 })();
 </script>

@@ -7,7 +7,7 @@ function el(t,a={},...k){const e=document.createElement(t);for(const[x,v]of Obje
 const KINDS={bill:{ic:'💳',label:'정기 결제',c:'var(--acc)'},trip:{ic:'✈️',label:'여행',c:'var(--s1)'},book:{ic:'🎫',label:'예약',c:'var(--s2)'},item:{ic:'📍',label:'여행 일정',c:'var(--s3)'},own:{ic:'📌',label:'내 일정',c:'var(--sub)'},todo:{ic:'☑️',label:'할 일',c:'var(--s4)'}};
 const BK={flight:'항공',stay:'숙소',transport:'교통',ticket:'티켓',food:'식당',other:'예약'};
 const mdLabel=s=>{const[,m,d]=s.split('-').map(Number);return `${m}/${d}(${DOW[dow(s)]})`};
-const newState=()=>({ym:todayS().slice(0,7),sel:todayS(),filters:{bill:1,trip:1,book:1,item:1,own:1,todo:1},bills:[],trips:[],items:[],books:[],own:[],todos:[],db:null,email:''});
+const newState=()=>({ym:todayS().slice(0,7),sel:todayS(),filters:{bill:1,trip:1,book:1,item:1,own:1,todo:1},bills:[],trips:[],items:[],books:[],own:[],todos:[],members:['진우','유정'],db:null,email:''});
 const tripById=(S,id)=>S.trips.find(t=>t.id===id);
 
 function eventsBetween(S,from,to){
@@ -74,7 +74,7 @@ function renderDet(S,box,toast){
     if(e.todo){const t=e.todo;
       kids.push(el('div',{class:'erow'+(t.done?' done':'')},el('button',{class:'tck'+(t.done?' on':''),type:'button','aria-pressed':String(!!t.done),'aria-label':t.done?`${t.title} 완료 취소`:`${t.title} 완료로 표시`,text:t.done?'✓':'',
         onclick:()=>S.db.doc('todos/'+t.id).update({done:!t.done,doneAt:t.done?0:Date.now(),doneBy:t.done?'':S.email}).catch(x=>toast('저장 실패: '+(x.code||x.message)))}),
-        el('div',{class:'bd'},el('div',{},(e.time?el('span',{class:'tm',text:e.time+' '}):null),t.title),el('div',{class:'tm',text:'할 일'})),
+        el('div',{class:'bd'},el('div',{},(e.time?el('span',{class:'tm',text:e.time+' '}):null),t.title),el('div',{class:'tm',text:'할 일'+(t.owner==='0'||t.owner==='1'?' · '+((S.members||[])[+t.owner]||''):'')})),
         el('button',{class:'ghost ybtn',text:'삭제',onclick:ev=>{const b=ev.currentTarget;if(b.dataset.y!=='1'){b.dataset.y='1';b.textContent='정말?';b.classList.add('danger');setTimeout(()=>{b.dataset.y='';b.textContent='삭제';b.classList.remove('danger')},3000);return}
           S.db.doc('todos/'+t.id).delete().catch(x=>toast('삭제 실패: '+(x.code||x.message)))}})));continue}
     const row=evRow(e);

@@ -253,15 +253,18 @@ function bookChip(b,d){
     b.conf&&el('span',{class:'pill',text:'#'+b.conf}));
 }
 function itemForm(t,date,it){
-  const time=el('input',{type:'time',value:it?.time||''}),title=el('input',{value:it?.title||'',placeholder:'무엇을 하나요?',maxlength:80});
+  const time=el('input',{type:'time',value:it?.time||''}),etime=el('input',{type:'time',value:it?.endTime||''}),title=el('input',{value:it?.title||'',placeholder:'무엇을 하나요?',maxlength:80});
   const pf=placeField(it||{}),url=el('input',{value:it?.url||'',placeholder:'링크 (선택)'}),note=el('textarea',{rows:2,placeholder:'메모'});note.value=it?.note||'';
   const submit=async()=>{
     if(!title.value.trim()){toast('제목을 입력해 주세요.');return}
-    const id=await save('item',it&&it.id,{tripId:t.id,date,time:okTime(time.value)?time.value:'',title:title.value.trim().slice(0,80),...pf.get(),url:safeUrl(url.value),note:note.value.trim().slice(0,400)});
+    const st=okTime(time.value)?time.value:'',en=okTime(etime.value)?etime.value:'';
+    if(en&&!st){toast('종료 시간만 넣을 수는 없어요. 시작 시간도 넣어 주세요.');return}
+    if(st&&en&&en<st){toast('종료 시간이 시작 시간보다 빨라요.');return}
+    const id=await save('item',it&&it.id,{tripId:t.id,date,time:st,endTime:en,title:title.value.trim().slice(0,80),...pf.get(),url:safeUrl(url.value),note:note.value.trim().slice(0,400)});
     if(id){S.edit=null;render()}
   };
   return el('div',{class:'card editor'},el('h2',{text:(it?'일정 수정 · ':'일정 추가 · ')+md(date)}),
-    el('div',{class:'g'},F('시간',time),el('div',{class:'full'},F('제목',title)),pf.node,el('div',{class:'full'},F('링크',url)),el('div',{class:'full'},F('메모',note))),
+    el('div',{class:'g'},F('시작 시간',time),F('종료 시간 (선택)',etime),el('div',{class:'full'},F('제목',title)),pf.node,el('div',{class:'full'},F('링크',url)),el('div',{class:'full'},F('메모',note))),
     el('div',{class:'row',style:'margin-top:12px'},el('button',{class:'primary',text:'저장',onclick:submit}),el('button',{text:'취소',onclick:()=>{S.edit=null;render()}})));
 }
 function renderPlan(t,body){
@@ -276,7 +279,7 @@ function renderPlan(t,body){
   if(!its.length&&!bs.length)card.append(el('div',{class:'empty',text:'이날 일정이 아직 없어요.'}));
   its.forEach(it=>{
     if(S.edit&&S.edit.type==='item'&&S.edit.id===it.id){card.append(itemForm(t,d,it));return}
-    card.append(el('div',{class:'item'},el('div',{class:'t',text:it.time||'·'}),
+    card.append(el('div',{class:'item'},el('div',{class:'t'},it.time||'·',it.endTime&&el('div',{text:'~'+it.endTime})),
       el('div',{},el('div',{class:'ti',text:it.title}),
         (it.place||it.lat!=null)&&el('div',{class:'sub'},'📍 ',el('a',{href:gmaps(it),target:'_blank',rel:'noopener',text:it.place||'지도에서 보기'})),
         it.note&&el('div',{class:'sub',text:it.note}),
@@ -421,7 +424,7 @@ function renderMap(t,body){
     window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
     const pts=[];
     items.filter(has).forEach((it,i)=>{const ll=[it.lat,it.lng];pts.push(ll);
-      window.L.marker(ll,{icon:pinIcon(i+1)}).addTo(map).bindPopup(popupNode(it.title,`${md(it.date)}${it.time?' '+it.time:''}${it.place?' · '+it.place:''}`,gmaps(it)))});
+      window.L.marker(ll,{icon:pinIcon(i+1)}).addTo(map).bindPopup(popupNode(it.title,`${md(it.date)}${it.time?' '+it.time+(it.endTime?'–'+it.endTime:''):''}${it.place?' · '+it.place:''}`,gmaps(it)))});
     if(one&&pts.length>1)window.L.polyline(pts,{color:'#c4553b',weight:3,opacity:.7,dashArray:'6 6'}).addTo(map);
     books.filter(has).forEach(b=>{const ll=[b.lat,b.lng];pts.push(ll);
       window.L.marker(ll,{icon:pinIcon((KINDS[b.kind]||KINDS.other)[0],'b')}).addTo(map).bindPopup(popupNode(b.title,`${md(b.date)}${b.time?' '+b.time:''}`,gmaps(b)))});

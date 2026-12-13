@@ -8,6 +8,7 @@
 <script>window.fbReady=new Promise(r=>{window.__fbResolve=r})</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/calwidget.css">
 <style>
 h1{font-size:22px;margin:0}
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
@@ -27,39 +28,7 @@ h1{font-size:22px;margin:0}
 .urow .tt{flex:1;min-width:0;overflow-wrap:anywhere}
 .urow .ss{color:var(--sub);font-size:12px}
 .urow.today .dd b{color:var(--acc)}
-.dowrow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
-.dowrow div{text-align:center;font-size:12px;color:var(--sub);padding:2px 0 6px}
-.dowrow div:first-child,.cell.sun .dn{color:var(--acc)}
-.dowrow div:last-child,.cell.sat .dn{color:var(--s1)}
-.grid{border-top:1px solid var(--line);border-left:1px solid var(--line)}
-.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:98px;padding:3px 3px 4px;text-align:left;border-radius:0;background:var(--card);display:flex;flex-direction:column;gap:2px;overflow:hidden;min-width:0;position:relative}
-.cell.out{background:var(--bg)}.cell.out .dn{opacity:.4}
-.cell.sel{outline:2px solid var(--ink);outline-offset:-2px;z-index:1}
-.dn{font-size:12px;font-weight:600;line-height:18px;height:18px;display:inline-block;align-self:flex-start;min-width:18px;text-align:center;border-radius:9px;padding:0 3px}
-.cell.today .dn{background:var(--acc);color:#fff}
-.band{height:15px;font-size:10px;line-height:15px;padding:0 4px;background:color-mix(in srgb,var(--s1) 22%,var(--card));color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 -3px}
-.band.st{border-radius:8px 0 0 8px;margin-left:2px}.band.en{border-radius:0 8px 8px 0;margin-right:2px}
-.chip{font-size:11px;line-height:15px;padding:0 4px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--card))}
-.more{font-size:10px;color:var(--sub);padding-left:4px}
-.dots{display:none;gap:3px;flex-wrap:wrap;padding:0 2px}
-.dots i{width:7px;height:7px;border-radius:50%;background:var(--c)}
-@media (max-width:620px){
-  .cell{min-height:58px}.chip,.more{display:none}.dots{display:flex}.band{font-size:0;height:6px;margin:0 -3px}
-}
-.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--sub)}
-.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-.det h2{font-size:16px}
-.erow{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
-.erow:first-of-type{border-top:0}
-.erow .ic{flex:none;width:22px;text-align:center}
-.erow .bd{flex:1;min-width:0;overflow-wrap:anywhere;text-decoration:none;color:inherit}
-.erow .tm{font-size:12px;color:var(--sub)}
-.addf{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px;margin-top:12px}
-.addf input[name=title]{grid-column:1/-1}
 .note{font-size:12px;color:var(--sub);margin-top:12px}
-.tripline{font-size:13px;background:color-mix(in srgb,var(--s1) 16%,var(--card));border-radius:8px;padding:6px 10px;margin-bottom:8px}
-.tripline a{color:inherit}
-.ybtn{font-size:12px;padding:2px 8px}
 .push{margin-bottom:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px}
 .push .pt{flex:1;min-width:200px;font-size:14px}.push .pt .muted{display:block;margin-top:2px}
 </style>
@@ -83,98 +52,21 @@ h1{font-size:22px;margin:0}
 <div id="toast"></div>
 <script type="module" src="../shared/fb.js"></script>
 <script src="../shared/cal.js"></script>
+<script src="../shared/calwidget.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const {pad,ymd,todayS,dayNum,addDays,dow,DOW,billDates,money}=Cal;
-function el(t,a={},...k){const e=document.createElement(t);for(const[x,v]of Object.entries(a)){if(v==null||v===false)continue;if(x==='class')e.className=v;else if(x==='text')e.textContent=v;else if(x.startsWith('on'))e[x]=v;else e.setAttribute(x,v===true?'':v)}for(const c of k.flat())if(c!=null&&c!==false)e.append(c);return e}
+const {el,KINDS,mdLabel,eventsBetween,tripsOn,renderGrid,renderDet,shiftMonth}=CalW;
+window.CALW_BASE='../';
+const S=CalW.newState();
+const UI={grid:$('grid'),dow:$('dow'),mt:$('mt')};
 function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3500)}
-const KINDS={bill:{ic:'💳',label:'정기 결제',c:'var(--acc)'},trip:{ic:'✈️',label:'여행',c:'var(--s1)'},book:{ic:'🎫',label:'예약',c:'var(--s2)'},item:{ic:'📍',label:'여행 일정',c:'var(--s3)'},own:{ic:'📌',label:'내 일정',c:'var(--sub)'}};
-const BK={flight:'항공',stay:'숙소',transport:'교통',ticket:'티켓',food:'식당',other:'예약'};
-const S={ym:todayS().slice(0,7),sel:todayS(),filters:{bill:1,trip:1,book:1,item:1,own:1},bills:[],trips:[],items:[],books:[],own:[],db:null,ready:false};
-const mdLabel=s=>{const[,m,d]=s.split('-').map(Number);return `${m}/${d}(${DOW[dow(s)]})`};
-
-/* ---------- 일정 모으기 ---------- */
-function tripById(id){return S.trips.find(t=>t.id===id)}
-function eventsBetween(from,to){
-  const out=[],push=e=>{if(S.filters[e.kind])out.push(e)};
-  for(const {date,bill} of billDates(S.bills,from,to))
-    push({kind:'bill',date,time:'',title:bill.name,sub:money(bill.amount,bill.currency)+(bill.cycle==='y'?' · 매년':''),href:'../budget/'});
-  for(const t of S.trips){
-    if(!t.start||!t.end)continue;
-    if(t.start>=from&&t.start<=to)push({kind:'trip',date:t.start,time:'',title:t.name+' 출발',sub:t.dest||'',href:`../travel/#t/${t.id}/plan`});
-  }
-  for(const b of S.books){
-    const t=tripById(b.tripId);if(!t||!b.date)continue;
-    const href=`../travel/#t/${t.id}/book`,k=BK[b.kind]||'예약';
-    if(b.kind==='stay'){
-      if(b.date>=from&&b.date<=to)push({kind:'book',date:b.date,time:b.time||'',title:b.title+' 체크인',sub:k+(b.conf?' · '+b.conf:''),href});
-      if(b.endDate&&b.endDate>=from&&b.endDate<=to)push({kind:'book',date:b.endDate,time:b.endTime||'',title:b.title+' 체크아웃',sub:k,href});
-    }else if(b.date>=from&&b.date<=to)push({kind:'book',date:b.date,time:b.time||'',title:b.title,sub:k+(b.conf?' · '+b.conf:''),href});
-  }
-  for(const i of S.items){
-    const t=tripById(i.tripId);if(!t||!i.date||i.date<from||i.date>to)continue;
-    push({kind:'item',date:i.date,time:i.time||'',title:i.title,sub:t.name+(i.place?' · '+i.place:''),href:`../travel/#t/${t.id}/plan`});
-  }
-  for(const o of S.own)if(o.date&&o.date>=from&&o.date<=to)push({kind:'own',date:o.date,time:o.time||'',title:o.title,sub:o.note||'',own:o});
-  const ord={bill:0,trip:1,book:2,item:3,own:4};
-  return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.time||'')<(b.time||'')?-1:(a.time||'')>(b.time||'')?1:ord[a.kind]-ord[b.kind]);
-}
-function tripsOn(date){return S.filters.trip?S.trips.filter(t=>t.start&&t.end&&t.start<=date&&date<=t.end):[]}
-
-/* ---------- 그리기 ---------- */
-function gridRange(){
-  const [y,m]=S.ym.split('-').map(Number),first=ymd(y,m,1),start=addDays(first,-dow(first)),dim=new Date(y,m,0).getDate(),last=ymd(y,m,dim),rows=Math.ceil((dow(first)+dim)/7);
-  return {start,end:addDays(start,rows*7-1),rows,y,m,last};
-}
 function renderFilters(){
   $('filters').replaceChildren(...Object.entries(KINDS).map(([k,v])=>el('button',{class:'fchip'+(S.filters[k]?' on':''),text:`${v.ic} ${v.label}`,'aria-pressed':S.filters[k]?'true':'false',onclick:()=>{S.filters[k]=S.filters[k]?0:1;render()}})));
   $('legend').replaceChildren(...Object.values(KINDS).map(v=>el('span',{},el('i',{style:`background:${v.c}`}),v.label)));
 }
-function renderGrid(){
-  const g=gridRange();$('mt').textContent=`${g.y}년 ${g.m}월`;
-  $('dow').replaceChildren(...[...DOW].map(c=>el('div',{text:c})));
-  const evs=eventsBetween(g.start,g.end),by={};evs.forEach(e=>(by[e.date]=by[e.date]||[]).push(e));
-  const t0=todayS(),cells=[];
-  for(let i=0;i<g.rows*7;i++){
-    const date=addDays(g.start,i),d=+date.slice(8),inM=date.slice(0,7)===S.ym,list=(by[date]||[]).filter(e=>e.kind!=='trip'),w=dow(date);
-    const bands=tripsOn(date).map(t=>{const st=t.start===date,en=t.end===date,showName=st||w===0;return el('div',{class:'band'+(st?' st':'')+(en?' en':''),text:showName?'✈ '+t.name:' ',title:t.name})});
-    const shown=list.slice(0,3);
-    cells.push(el('button',{class:['cell',inM?'':'out',date===t0?'today':'',date===S.sel?'sel':'',w===0?'sun':'',w===6?'sat':''].filter(Boolean).join(' '),'aria-label':`${mdLabel(date)} 일정 ${list.length}개`,onclick:()=>{S.sel=date;if(!inM){S.ym=date.slice(0,7)}render()}},
-      el('span',{class:'dn',text:String(d)}),bands,
-      shown.map(e=>el('div',{class:'chip',style:`--c:${KINDS[e.kind].c}`,text:(e.time?e.time+' ':'')+e.title})),
-      list.length>3?el('div',{class:'more',text:`+${list.length-3}`}):null,
-      el('div',{class:'dots'},list.slice(0,6).map(e=>el('i',{style:`--c:${KINDS[e.kind].c}`})))));
-  }
-  $('grid').replaceChildren(...cells);
-}
-function evRow(e,withDate){
-  const k=KINDS[e.kind];
-  return el(e.href?'a':'div',{class:'erow',href:e.href},el('div',{class:'ic',text:k.ic}),
-    el('div',{class:'bd'},el('div',{},(e.time?el('span',{class:'tm',text:e.time+' '}):null),e.title),e.sub?el('div',{class:'tm',text:e.sub}):null));
-}
-function renderDet(){
-  const d=S.sel,box=$('det'),[,m,dd]=d.split('-').map(Number),evs=eventsBetween(d,d);
-  const kids=[el('h2',{text:`${m}월 ${dd}일 (${DOW[dow(d)]})${d===todayS()?' · 오늘':''}`})];
-  for(const t of tripsOn(d)){const n=dayNum(d)-dayNum(t.start)+1,total=dayNum(t.end)-dayNum(t.start)+1;
-    kids.push(el('div',{class:'tripline'},'✈️ ',el('a',{href:`../travel/#t/${t.id}/plan`,text:t.name}),` · ${n}/${total}일째`))}
-  if(!evs.length)kids.push(el('div',{class:'empty',text:'이 날은 일정이 없어요.'}));
-  for(const e of evs){
-    const row=evRow(e);
-    if(e.own){row.append(el('button',{class:'ghost ybtn',text:'삭제',onclick:ev=>{const b=ev.currentTarget;if(b.dataset.y!=='1'){b.dataset.y='1';b.textContent='정말?';b.classList.add('danger');setTimeout(()=>{b.dataset.y='';b.textContent='삭제';b.classList.remove('danger')},3000);return}
-      S.db.doc('calEvents/'+e.own.id).delete().catch(x=>toast('삭제 실패: '+(x.code||x.message)))}}))}
-    kids.push(row);
-  }
-  const f=el('form',{class:'addf',onsubmit:async ev=>{ev.preventDefault();
-    const title=f.title.value.trim().slice(0,60);if(!title)return;if(!S.db){toast('저장소에 연결되어 있지 않아요.');return}
-    try{await S.db.collection('calEvents').add({date:S.sel,time:f.time.value||'',title,note:'',createdAt:Date.now()});f.title.value='';f.time.value=''}
-    catch(x){toast('저장 실패: '+(x.code||x.message))}}},
-    el('input',{name:'title',placeholder:'+ 이 날에 일정 추가 (예: 치과, 생일)',maxlength:'60','aria-label':'일정 제목'}),
-    el('input',{name:'time',type:'time','aria-label':'시간'}),
-    el('button',{class:'primary',type:'submit',text:'추가'}));
-  kids.push(f);box.replaceChildren(...kids);
-}
 function renderUp(){
-  const t0=todayS(),to=addDays(t0,13),evs=eventsBetween(t0,to);
+  const t0=todayS(),to=addDays(t0,13),evs=eventsBetween(S,t0,to);
   const billSum={};
   const bills=billDates(S.bills,t0,to);bills.forEach(({bill})=>{const c=bill.currency||'KRW';billSum[c]=(billSum[c]||0)+(+bill.amount||0)});
   const sumTxt=S.filters.bill&&bills.length?`2주 안에 나갈 정기 결제 ${bills.length}건 · ${Object.entries(billSum).map(([c,v])=>money(v,c)).join(' + ')}`:'';
@@ -186,9 +78,9 @@ function renderUp(){
     evs.length>8?el('div',{class:'muted',text:`외 ${evs.length-8}건 더 있어요.`}):null,
     sumTxt?el('div',{class:'muted',style:'margin-top:6px',text:sumTxt}):null].filter(Boolean));
 }
-function render(){renderFilters();renderUp();renderGrid();renderDet()}
-$('prev').onclick=()=>{const[y,m]=S.ym.split('-').map(Number);S.ym=m===1?`${y-1}-12`:`${y}-${pad(m-1)}`;render()};
-$('next').onclick=()=>{const[y,m]=S.ym.split('-').map(Number);S.ym=m===12?`${y+1}-01`:`${y}-${pad(m+1)}`;render()};
+function render(){renderFilters();renderUp();renderGrid(S,UI,render);renderDet(S,$('det'),toast)}
+$('prev').onclick=()=>{shiftMonth(S,-1);render()};
+$('next').onclick=()=>{shiftMonth(S,1);render()};
 $('tod').onclick=()=>{S.ym=todayS().slice(0,7);S.sel=todayS();render()};
 document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click()});
 

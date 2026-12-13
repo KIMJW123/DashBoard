@@ -23,10 +23,13 @@ export function buildDigest(D, today) {
       if (b.kind === 'stay') {
         if (b.date === date) L.push([b.time || '', `🏨 ${b.title} 체크인${b.time ? ' ' + b.time : ''}`]);
         if (b.endDate === date) L.push([b.endTime || '', `🏨 ${b.title} 체크아웃${b.endTime ? ' ' + b.endTime : ''}`]);
-      } else if (b.date === date) L.push([b.time || '', `🎫 ${b.time ? b.time + ' ' : ''}${b.title}`]);
+      } else if (b.date === date) L.push([b.time || '', `🎫 ${b.time ? Cal.tr(b.time, (!b.endDate || b.endDate === b.date) ? b.endTime : '') + ' ' : ''}${b.title}`]);
     }
-    if (isToday) for (const i of D.items || []) if (trip(i.tripId) && i.date === date) L.push([i.time || '', `📍 ${i.time ? i.time + ' ' : ''}${i.title}`]);
-    for (const o of D.own || []) if (o.date === date) L.push([o.time || '', `📌 ${o.time ? o.time + ' ' : ''}${o.title}`]);
+    if (isToday) for (const i of D.items || []) if (trip(i.tripId) && i.date === date) L.push([i.time || '', `📍 ${i.time ? Cal.tr(i.time, i.endTime) + ' ' : ''}${i.title}`]);
+    for (const { event: o } of Cal.ownDates(D.own || [], date, date)) {
+      const bd = o.kind === 'bday', name = bd && !/생일$/.test(o.title) ? o.title + ' 생일' : o.title;
+      L.push([o.time || '', `${bd ? '🎂' : '📌'} ${o.time ? Cal.tr(o.time, o.endTime) + ' ' : ''}${name}`]);
+    }
     return L.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(x => x[1]);
   };
   const clip = arr => arr.length > MAX ? [...arr.slice(0, MAX), `외 ${arr.length - MAX}건`] : arr;

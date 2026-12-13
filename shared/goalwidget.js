@@ -8,7 +8,7 @@ const COL={w:'var(--acc)',m:'var(--s3)',y:'var(--s4)'};
 const REP={w:'매주',m:'매월',y:'매년'};
 const md=s=>{const[,m,d]=s.split('-').map(Number);return `${m}/${d}`};
 const mdw=s=>`${md(s)}(${DOW[dow(s)]})`;
-const newState=()=>({db:null,email:'',goals:[],logs:[],todos:[],members:['진우','유정'],p:'w',edit:null,numOpen:null,showDone:false,more:false,draft:{title:'',date:'',time:'',owner:'both'},dateInit:false});
+const newState=()=>({db:null,email:'',goals:[],logs:[],todos:[],members:['진우','유정'],p:'w',off:0,edit:null,numOpen:null,showDone:false,more:false,draft:{title:'',date:'',time:'',owner:'both'},dateInit:false});
 const fail=(toast,x)=>toast&&toast('저장 실패: '+(x&&(x.code||x.message)||x));
 const fld=(label,node,full)=>el('label',{class:full?'full':''},el('span',{text:label}),node);
 /* 두 번 눌러야 지워지는 버튼 */
@@ -27,12 +27,29 @@ function refresh(S,box,render){
 }
 
 /* ───────── 목표 ───────── */
+function shiftRef(p,today,off){
+  const [y,m]=today.split('-').map(Number);
+  if(p==='w')return addDays(today,7*off);
+  if(p==='m'){const t=y*12+m-1+off;return Cal.ymd(Math.floor(t/12),t%12+1,1)}
+  return Cal.ymd(y+off,1,1);
+}
+function offsetOf(p,date,today){
+  const a=Goals.range(p,date).start,b=Goals.range(p,today).start;
+  if(p==='w')return Math.round((Cal.dayNum(a)-Cal.dayNum(b))/7);
+  const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);
+  return p==='m'?(y1*12+m1)-(y2*12+m2):y1-y2;
+}
+function relName(p,off){
+  if(off===0)return PNOW[p];
+  const N={w:['지난 주','다음 주'],m:['지난 달','다음 달'],y:['작년','내년']}[p];
+  return off===-1?N[0]:off===1?N[1]:off>0?`${off}${UNIT[p]} 뒤`:`${-off}${UNIT[p]} 전`;
+}
 function ring(S,p,rr){
   const s=Goals.summary(S.goals,S.logs,p,todayS()),R=26,C=2*Math.PI*R,pc=Math.round(s.pct*100);
   const svg=svgEl('svg',{width:46,height:46,viewBox:'0 0 64 64','aria-hidden':'true'});
   svg.append(svgEl('circle',{cx:32,cy:32,r:R,fill:'none',stroke:'var(--line)','stroke-width':8}));
   if(s.pct>0)svg.append(svgEl('circle',{cx:32,cy:32,r:R,fill:'none',stroke:s.pct>=1?'var(--inc)':COL[p],'stroke-width':8,'stroke-linecap':'round','stroke-dasharray':`${s.pct*C} ${C}`,transform:'rotate(-90 32 32)'}));
-  return el('button',{class:'ring'+(S.p===p?' on':''),style:`--c:${COL[p]}`,'aria-pressed':String(S.p===p),'aria-label':`${PNOW[p]} 목표 ${s.total?pc+'퍼센트':'없음'}`,onclick:()=>{S.p=p;S.edit=null;S.numOpen=null;rr()}},
+  return el('button',{class:'ring'+(S.p===p?' on':''),style:`--c:${COL[p]}`,'aria-pressed':String(S.p===p),'aria-label':`${PNOW[p]} 목표 ${s.total?pc+'퍼센트':'없음'}`,onclick:()=>{S.p=p;S.off=0;S.edit=null;S.numOpen=null;rr()}},
     svg,el('div',{class:'rt'},el('b',{text:PNOW[p]}),el('span',{text:s.total?`${pc}% · ${s.done}/${s.total}`:'목표 없음'})));
 }
 function ownerChip(S,g){
@@ -41,8 +58,8 @@ function ownerChip(S,g){
 }
 const lastLog=(g,P,logs)=>Goals.logsIn(g,P,logs).sort((a,b)=>(b.at||0)-(a.at||0))[0];
 function goalRow(S,g,P,pr,rr,toast){
-  const t0=todayS(),isNum=g.type==='num',unit=isNum?(g.unit||''):'번',streak=Goals.streak(g,t0,S.logs);
-  const sub=[g.repeat?REP[g.p]+' 반복':PNOW[g.p]+'만',`${fmt(pr.val)}/${fmt(pr.target)}${unit}`,pr.done?'달성':''].filter(Boolean).join(' · ');
+  const cur=S.off===0,t0=todayS(),isNum=g.type==='num',unit=isNum?(g.unit||''):'번',streak=Goals.streak(g,t0,S.logs);
+  const sub=[g.repeat?REP[g.p]+' 반복':'이 기간만',`${fmt(pr.val)}/${fmt(pr.target)}${unit}`,pr.done?'달성':''].filter(Boolean).join(' · ');
   const head=el('div',{class:'gh'},
     el('div',{class:'gt'},el('div',{class:'gname',text:g.title}),el('div',{class:'gsub'+(pr.done?' ok':''),text:sub})),
     el('div',{class:'gr'},streak>=2?el('span',{class:'streak',text:`🔥 ${streak}${UNIT[g.p]} 연속`}):null,ownerChip(S,g),
@@ -61,7 +78,7 @@ function goalRow(S,g,P,pr,rr,toast){
       last?el('button',{class:'ghost',type:'button',text:'− 취소','aria-label':'마지막 기록 취소',onclick:()=>S.db.doc('goalLogs/'+last.id).delete().catch(x=>fail(toast,x))}):null,
       isNum?el('button',{type:'button',text:open?'닫기':'+ 기록',onclick:()=>{S.numOpen=open?null:g.id;rr()}})
            :el('button',{type:'button',class:'primary',text:'+1 오늘 했어요',onclick:()=>S.db.collection('goalLogs').add({goalId:g.id,date:t0,amount:1,by:S.email,at:Date.now()}).catch(x=>fail(toast,x))}));
-    body=el('div',{class:'gbody'},bar,acts);
+    body=el('div',{class:'gbody'},bar,cur?acts:null);
     if(isNum&&open){
       const inp=el('input',{type:'number',inputmode:'decimal',step:'any',min:'0',placeholder:`얼마나? ${unit}`,'aria-label':'기록할 양'});
       const f=el('form',{class:'numf',onsubmit:ev=>{ev.preventDefault();const v=parseFloat(inp.value);if(!(v>0)){toast&&toast('0보다 큰 숫자를 넣어 주세요.');return}
@@ -77,22 +94,27 @@ function goalForm(S,g,rr,toast){
     type=el('select',{name:'type'},el('option',{value:'check',text:'횟수 (몇 번 했는지)',selected:!g||g.type!=='num'}),el('option',{value:'num',text:'수치 (얼마나 모았는지)',selected:!!g&&g.type==='num'})),
     target=el('input',{name:'target',type:'number',inputmode:'decimal',min:'0',step:'any',value:g?g.target:'3'}),
     unit=el('input',{name:'unit',placeholder:'권, km, AU$ …',maxlength:'8',value:g&&g.unit||''}),
+    start=el('input',{name:'start',type:'date',value:g?g.since:shiftRef(S.p,t0,S.off)}),
+    startHint=el('span',{class:'muted'}),
     rep=el('input',{name:'repeat',type:'checkbox'}),
     owner=el('select',{name:'owner'},el('option',{value:'both',text:'함께'}),...S.members.slice(0,2).map((n,i)=>el('option',{value:String(i),text:n})));
   rep.checked=g?!!g.repeat:true;owner.value=g?(g.owner||'both'):'both';
+  const hint=()=>{const d=/^\d{4}-\d{2}-\d{2}$/.test(start.value)?start.value:t0,P=Goals.range(p.value,d),o=offsetOf(p.value,d,t0);startHint.textContent=`→ ${relName(p.value,o)} (${md(P.start)} – ${md(P.end)})부터`};
+  start.onchange=hint;p.onchange=hint;hint();
   const unitF=fld('단위',unit),syncT=()=>{unitF.style.display=type.value==='num'?'':'none'};type.onchange=syncT;syncT();
   const f=el('form',{class:'addf gform',onsubmit:async ev=>{ev.preventDefault();
     const name=title.value.trim().slice(0,40),tg=parseFloat(target.value);
     if(!name){toast('목표 이름을 적어 주세요.');return}
     if(!(tg>0)){toast('목표 숫자는 0보다 커야 해요.');return}
     if(!S.db){toast('저장소에 연결되어 있지 않아요.');return}
-    const data={title:name,p:p.value,type:type.value,target:tg,unit:type.value==='num'?unit.value.trim().slice(0,8):'',repeat:rep.checked,owner:owner.value};
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(start.value)){toast('시작 날짜를 확인해 주세요.');return}
+    const data={title:name,p:p.value,type:type.value,target:tg,unit:type.value==='num'?unit.value.trim().slice(0,8):'',repeat:rep.checked,owner:owner.value,since:Goals.range(p.value,start.value).start};
     try{
-      if(!g){await S.db.collection('goals').add({...data,since:Goals.range(data.p,t0).start,active:true,createdAt:Date.now()})}
-      else{if(g.p!==data.p)data.since=Goals.range(data.p,t0).start;await S.db.doc('goals/'+g.id).update(data)}
-      S.p=data.p;S.edit=null;rr();
+      if(!g){await S.db.collection('goals').add({...data,active:true,createdAt:Date.now()})}
+      else{await S.db.doc('goals/'+g.id).update(data)}
+      S.p=data.p;S.off=offsetOf(data.p,data.since,t0);S.edit=null;rr();
     }catch(x){fail(toast,x)}}},
-    fld(g?'목표 수정':'새 목표',title,true),fld('기간',p),fld('종류',type),fld('목표 (횟수 또는 양)',target),unitF,fld('누구의 목표?',owner,true),
+    fld(g?'목표 수정':'새 목표',title,true),fld('기간',p),fld('시작 날짜',start),el('div',{class:'full'},startHint),fld('종류',type),fld('목표 (횟수 또는 양)',target),unitF,fld('누구의 목표?',owner,true),
     el('label',{class:'full chk'},rep,'기간이 끝나도 계속 반복 (끄면 이 기간에만 보여요)'),
     el('div',{class:'full btns'},
       g?sure('삭제',async()=>{try{for(const l of S.logs.filter(l=>l.goalId===g.id))await S.db.doc('goalLogs/'+l.id).delete();await S.db.doc('goals/'+g.id).delete();S.edit=null;rr()}catch(x){fail(toast,x)}}):null,
@@ -102,12 +124,15 @@ function goalForm(S,g,rr,toast){
   return f;
 }
 function renderGoals(S,box,toast){
-  const rr=()=>renderGoals(S,box,toast),today=todayS(),sm=Goals.summary(S.goals,S.logs,S.p,today);
+  const rr=()=>renderGoals(S,box,toast),today=todayS(),sm=Goals.summary(S.goals,S.logs,S.p,shiftRef(S.p,today,S.off)),left=Goals.daysLeft(sm.P,today);
   const kids=[el('div',{class:'ghead'},el('h2',{text:'🎯 우리 목표'}),el('button',{class:S.edit==='new'?'':'primary',type:'button',text:S.edit==='new'?'닫기':'+ 목표 추가',onclick:()=>{S.edit=S.edit==='new'?null:'new';S.numOpen=null;rr()}})),
     el('div',{class:'rings'},['w','m','y'].map(p=>ring(S,p,rr))),
-    el('div',{class:'pcap'},`${PN[S.p]} · ${md(sm.P.start)} – ${md(sm.P.end)} · ${sm.left===0?'오늘 마감':sm.left+'일 남음'}`)];
+    el('div',{class:'pnav'},el('button',{class:'ghost',type:'button','aria-label':'이전 기간',text:'‹',onclick:()=>{S.off--;S.edit=null;S.numOpen=null;rr()}}),
+      el('div',{class:'pcap'},el('b',{text:relName(S.p,S.off)}),` · ${md(sm.P.start)} – ${md(sm.P.end)}`+(S.off===0?` · ${left===0?'오늘 마감':left+'일 남음'}`:S.off>0?' · 미리 세우는 목표':'')),
+      el('button',{class:'ghost',type:'button','aria-label':'다음 기간',text:'›',onclick:()=>{S.off++;S.edit=null;S.numOpen=null;rr()}}),
+      S.off!==0?el('button',{class:'ghost',type:'button',text:'지금으로',onclick:()=>{S.off=0;rr()}}):null)];
   sm.list.forEach((g,i)=>kids.push(S.edit===g.id?goalForm(S,g,rr,toast):goalRow(S,g,sm.P,sm.prog[i],rr,toast)));
-  if(!sm.list.length&&S.edit!=='new')kids.push(el('div',{class:'empty',text:`${PNOW[S.p]} 목표가 아직 없어요. 오른쪽 위 “+ 목표 추가”로 시작해 보세요.`}));
+  if(!sm.list.length&&S.edit!=='new')kids.push(el('div',{class:'empty',text:`${relName(S.p,S.off)} 목표가 아직 없어요. “+ 목표 추가”로 시작해 보세요.`}));
   if(S.edit==='new')kids.push(goalForm(S,null,rr,toast));
   // 수정 중인 목표가 이 기간 목록에 없으면(기간을 바꾼 직후 등) 폼을 닫아요
   if(S.edit&&S.edit!=='new'&&!sm.list.some(g=>g.id===S.edit))S.edit=null;

@@ -72,7 +72,7 @@ function renderUp(){
   const sumTxt=S.filters.bill&&bills.length?`2주 안에 나갈 정기 결제 ${bills.length}건 · ${Object.entries(billSum).map(([c,v])=>money(v,c)).join(' + ')}`:'';
   const rows=evs.slice(0,8).map(e=>{const n=dayNum(e.date)-dayNum(t0),lab=n===0?'오늘':n===1?'내일':`D-${n}`;
     return el(e.href?'a':'div',{class:'urow'+(n===0?' today':''),href:e.href},el('div',{class:'dd'},el('b',{text:lab}),mdLabel(e.date)),
-      el('div',{class:'tt'},`${KINDS[e.kind].ic} `,(e.time?e.time+' ':''),e.title,e.sub?el('div',{class:'ss',text:e.sub}):null))});
+      el('div',{class:'tt'},`${e.icon||KINDS[e.kind].ic} `,(e.time?CalW.tr(e.time,e.endTime)+' ':''),e.title,e.sub?el('div',{class:'ss',text:e.sub}):null))});
   $('up').replaceChildren(...[el('h2',{},'곧 있는 일정',el('span',{class:'muted',text:'오늘부터 2주'})),
     ...(rows.length?rows:[el('div',{class:'empty',text:'앞으로 2주 동안 예정된 일정이 없어요.'})]),
     evs.length>8?el('div',{class:'muted',text:`외 ${evs.length-8}건 더 있어요.`}):null,

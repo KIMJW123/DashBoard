@@ -4,7 +4,7 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let d = {};
   try { const j = e.data && e.data.json(); d = (j && (j.data || j.notification)) || j || {}; } catch (_) {}
-  e.waitUntil(self.registration.showNotification(d.title || '우리 대시보드', {
+  e.waitUntil(self.registration.showNotification(d.title || '까깨꾸의 대시보드', {
     body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'daily', data: { url: d.url || './' },
   }));
 });

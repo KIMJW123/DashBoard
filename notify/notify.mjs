@@ -43,7 +43,7 @@ export function buildDigest(D, today) {
   const goalParts = [];
   for (const { p, left, rest } of Goals.remaining(D.goals || [], D.goalLogs || [], today)) {
     goalParts.push(`🎯 ${Goals.PNOW[p]} 목표 ${left === 0 ? '오늘 마감' : `마감 D-${left}`} · ${rest.length}개 남음`);
-    for (const { g, pr } of rest.slice(0, 3)) goalParts.push(`· ${g.title} (${Goals.fmt(pr.val)}/${Goals.fmt(pr.target)}${g.type === 'num' ? g.unit || '' : '번'})`);
+    for (const { g, pr } of rest.slice(0, 3)) goalParts.push(`· ${g.icon ? g.icon + ' ' : ''}${g.title} (${Goals.fmt(pr.val)}/${Goals.fmt(pr.target)}${Goals.unitOf(g)})`);
     if (rest.length > 3) goalParts.push(`· 외 ${rest.length - 3}개`);
   }
   const td = lines(today, true), tm = lines(tmrw, false);

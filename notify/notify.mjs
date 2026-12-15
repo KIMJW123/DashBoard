@@ -74,7 +74,10 @@ async function main() {
   const today = process.env.TODAY || todayIn(process.env.NOTIFY_TZ || 'Australia/Melbourne');
   console.log(`기준 날짜 ${today} · 등록된 기기 ${tokens.length}대`);
   let msg;
-  if (process.env.TEST === '1') msg = { title: '🔔 테스트 알림', body: '알림이 잘 도착했어요!', url: 'calendar/' };
+  if (process.env.TEST === '1') {
+    const now = new Date(), fmt = tz => new Intl.DateTimeFormat('ko-KR', { timeZone: tz, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+    msg = { title: '🔔 테스트 알림', body: `알림이 잘 도착했어요!\n보낸 시각: 멜버른 ${fmt(process.env.NOTIFY_TZ || 'Australia/Melbourne')}\nUTC ${fmt('UTC')} · ${process.env.GITHUB_EVENT_NAME === 'schedule' ? '예약 실행' : '수동 실행'}`, url: 'calendar/' };
+  }
   else msg = buildDigest({ bills, trips, books, items, own, todos, goals, goalLogs, members }, today);
   if (!msg) { console.log('보낼 일정이 없어요.'); return; }
   console.log(`보낼 내용:\n${msg.title}\n${msg.body}`);

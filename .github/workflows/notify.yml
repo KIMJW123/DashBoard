@@ -2,7 +2,7 @@ name: 일정 알림
 
 on:
   schedule:
-    - cron: '0 21 * * *'   # 매일 08:00 멜버른(여름시간 UTC+11). 겨울에는 07:00이 돼요.
+    - cron: '7 21 * * *'   # 매일 08:00 멜버른(여름시간 UTC+11). 겨울에는 07:00이 돼요.
   workflow_dispatch:
     inputs:
       test:
